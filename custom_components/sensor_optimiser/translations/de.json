@@ -39,10 +39,23 @@
   "options": {
     "step": {
       "init": {
-        "title": "SensorOptimiser – Einstellungen",
+        "title": "SensorOptimiser – Messgrößentyp",
+        "description": "Ändere den Typ des virtuellen Sensors. Im nächsten Schritt kannst du die Sensoren anpassen.",
         "data": {
-          "name": "Name der virtuellen Entität",
-          "sensor_ids": "Sensoren",
+          "device_class": "Messgrößentyp"
+        }
+      },
+      "sensors": {
+        "title": "SensorOptimiser – Sensoren verwalten",
+        "description": "Füge Sensoren hinzu, entferne sie oder tausche sie aus. Mindestens 2 müssen ausgewählt sein.",
+        "data": {
+          "sensor_ids": "Sensoren"
+        }
+      },
+      "filter": {
+        "title": "SensorOptimiser – Ausreißer-Filter",
+        "description": "Konfiguriere, wie Ausreißer erkannt und ignoriert werden sollen.",
+        "data": {
           "filter_method": "Filtermethode",
           "filter_threshold": "Schwellenwert (nur bei festem Filter)",
           "min_sensors": "Mindestanzahl gültiger Sensoren"

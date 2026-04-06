@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="icon.png" alt="SensorOptimiser Logo" width="120"/>
+</p>
+
 # SensorOptimiser
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)

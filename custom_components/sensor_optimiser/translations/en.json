@@ -39,10 +39,23 @@
   "options": {
     "step": {
       "init": {
-        "title": "SensorOptimiser – Settings",
+        "title": "SensorOptimiser – Measurement Type",
+        "description": "Change the type of the virtual sensor. You can adjust the sensors in the next step.",
         "data": {
-          "name": "Name of the virtual entity",
-          "sensor_ids": "Sensors",
+          "device_class": "Measurement type"
+        }
+      },
+      "sensors": {
+        "title": "SensorOptimiser – Manage Sensors",
+        "description": "Add, remove or swap sensors. At least 2 must be selected.",
+        "data": {
+          "sensor_ids": "Sensors"
+        }
+      },
+      "filter": {
+        "title": "SensorOptimiser – Outlier Filter",
+        "description": "Configure how outliers are detected and ignored.",
+        "data": {
           "filter_method": "Filter method",
           "filter_threshold": "Threshold (fixed filter only)",
           "min_sensors": "Minimum number of valid sensors"

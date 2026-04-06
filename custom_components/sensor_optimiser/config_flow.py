@@ -155,29 +155,75 @@ class SensorOptimiserConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class SensorOptimiserOptionsFlow(config_entries.OptionsFlow):
-    """Handle options (edit after setup)."""
+    """Handle options (edit after setup) – mirrors the 3-step config flow."""
 
     def __init__(self, config_entry):
         self._entry = config_entry
-        self._data = dict(config_entry.data)
+        # Merge data + options so we always start with the current live config
+        self._data = {**config_entry.data, **config_entry.options}
 
     async def async_step_init(self, user_input=None):
-        """Options: re-run the full configuration."""
+        """Step 1: Device class selection."""
         errors = {}
-        device_class = self._data.get(CONF_DEVICE_CLASS, "temperature")
+        device_class_options = {k: v["label"] for k, v in DEVICE_CLASS_CONFIG.items()}
+
+        if user_input is not None:
+            self._data.update(user_input)
+            return await self.async_step_sensors()
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema({
+                vol.Required(
+                    CONF_DEVICE_CLASS,
+                    default=self._data.get(CONF_DEVICE_CLASS, "temperature"),
+                ): vol.In(device_class_options),
+            }),
+            errors=errors,
+        )
+
+    async def async_step_sensors(self, user_input=None):
+        """Step 2: Add, remove or swap sensors."""
+        errors = {}
+        device_class = self._data[CONF_DEVICE_CLASS]
         available_sensors = _get_sensors_for_device_class(self.hass, device_class)
 
-        device_class_options = {k: v["label"] for k, v in DEVICE_CLASS_CONFIG.items()}
-        current_sensors = self._data.get(CONF_SENSOR_IDS, [])
-        n_sensors = max(len(current_sensors), 2)
+        # Keep only sensors that are still available for the (possibly new) device class
+        current_sensors = [
+            s for s in self._data.get(CONF_SENSOR_IDS, [])
+            if s in available_sensors
+        ]
 
         if user_input is not None:
             selected = user_input.get(CONF_SENSOR_IDS, [])
             if len(selected) < 2:
                 errors[CONF_SENSOR_IDS] = "too_few_sensors"
+            else:
+                self._data.update(user_input)
+                return await self.async_step_filter()
 
+        if not available_sensors:
+            available_sensors = {
+                "none": f"Keine Sensoren für '{DEVICE_CLASS_CONFIG[device_class]['label']}' gefunden"
+            }
+
+        return self.async_show_form(
+            step_id="sensors",
+            data_schema=vol.Schema({
+                vol.Required(CONF_SENSOR_IDS, default=current_sensors): cv.multi_select(available_sensors),
+            }),
+            errors=errors,
+        )
+
+    async def async_step_filter(self, user_input=None):
+        """Step 3: Filter configuration."""
+        errors = {}
+        n_sensors = len(self._data.get(CONF_SENSOR_IDS, []))
+
+        if user_input is not None:
             method = user_input.get(CONF_FILTER_METHOD, FILTER_METHOD_IQR)
             threshold = user_input.get(CONF_FILTER_THRESHOLD, DEFAULT_FILTER_THRESHOLD)
+
             if method == FILTER_METHOD_FIXED:
                 try:
                     float(threshold)
@@ -185,21 +231,25 @@ class SensorOptimiserOptionsFlow(config_entries.OptionsFlow):
                     errors[CONF_FILTER_THRESHOLD] = "invalid_threshold"
 
             if not errors:
-                return self.async_create_entry(title="", data=user_input)
-
-        if not available_sensors:
-            available_sensors = {"none": "Keine passenden Sensoren gefunden"}
+                self._data.update(user_input)
+                return self.async_create_entry(title="", data=self._data)
 
         return self.async_show_form(
-            step_id="init",
+            step_id="filter",
             data_schema=vol.Schema({
-                vol.Required(CONF_DEVICE_CLASS, default=device_class): vol.In(device_class_options),
-                vol.Required(CONF_SENSOR_IDS, default=current_sensors): cv.multi_select(available_sensors),
-                vol.Required(CONF_FILTER_METHOD, default=self._data.get(CONF_FILTER_METHOD, DEFAULT_FILTER_METHOD)): vol.In(FILTER_METHOD_OPTIONS),
-                vol.Optional(CONF_FILTER_THRESHOLD, default=self._data.get(CONF_FILTER_THRESHOLD, DEFAULT_FILTER_THRESHOLD)): vol.Coerce(float),
-                vol.Required(CONF_MIN_SENSORS, default=self._data.get(CONF_MIN_SENSORS, DEFAULT_MIN_SENSORS)): vol.All(
-                    vol.Coerce(int), vol.Range(min=1, max=20)
-                ),
+                vol.Required(
+                    CONF_FILTER_METHOD,
+                    default=self._data.get(CONF_FILTER_METHOD, DEFAULT_FILTER_METHOD),
+                ): vol.In(FILTER_METHOD_OPTIONS),
+                vol.Optional(
+                    CONF_FILTER_THRESHOLD,
+                    default=self._data.get(CONF_FILTER_THRESHOLD, DEFAULT_FILTER_THRESHOLD),
+                ): vol.Coerce(float),
+                vol.Required(
+                    CONF_MIN_SENSORS,
+                    default=self._data.get(CONF_MIN_SENSORS, DEFAULT_MIN_SENSORS),
+                ): vol.All(vol.Coerce(int), vol.Range(min=1, max=n_sensors)),
             }),
             errors=errors,
+            description_placeholders={"sensor_count": str(n_sensors)},
         )
