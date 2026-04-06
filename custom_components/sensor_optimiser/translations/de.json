@@ -1,0 +1,53 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SensorOptimiser – Grundeinstellungen",
+        "description": "Wähle den Messgrößentyp und gib der virtuellen Entität einen Namen.",
+        "data": {
+          "name": "Name der virtuellen Entität",
+          "device_class": "Messgrößentyp"
+        }
+      },
+      "sensors": {
+        "title": "SensorOptimiser – Sensoren auswählen",
+        "description": "Wähle mindestens 2 Sensoren aus, die gemittelt werden sollen.",
+        "data": {
+          "sensor_ids": "Sensoren"
+        }
+      },
+      "filter": {
+        "title": "SensorOptimiser – Ausreißer-Filter",
+        "description": "Konfiguriere, wie Ausreißer erkannt und ignoriert werden sollen.",
+        "data": {
+          "filter_method": "Filtermethode",
+          "filter_threshold": "Schwellenwert (nur bei festem Filter)",
+          "filter_threshold_unit": "Einheit des Schwellenwerts",
+          "min_sensors": "Mindestanzahl gültiger Sensoren"
+        }
+      }
+    },
+    "error": {
+      "too_few_sensors": "Bitte mindestens 2 Sensoren auswählen.",
+      "no_name": "Bitte einen Namen eingeben.",
+      "invalid_threshold": "Schwellenwert muss eine Zahl sein."
+    },
+    "abort": {
+      "already_configured": "Eine Entität mit diesem Namen existiert bereits."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "SensorOptimiser – Einstellungen",
+        "data": {
+          "name": "Name der virtuellen Entität",
+          "sensor_ids": "Sensoren",
+          "filter_method": "Filtermethode",
+          "filter_threshold": "Schwellenwert (nur bei festem Filter)",
+          "min_sensors": "Mindestanzahl gültiger Sensoren"
+        }
+      }
+    }
+  }
+}
