@@ -5,6 +5,8 @@ CONF_DEVICE_CLASS = "device_class"
 CONF_FILTER_METHOD = "filter_method"
 CONF_FILTER_THRESHOLD = "filter_threshold"
 CONF_MIN_SENSORS = "min_sensors"
+CONF_DATA_INTERVAL = "data_interval"
+CONF_DATA_RETENTION = "data_retention_days"
 
 FILTER_METHOD_IQR = "iqr"
 FILTER_METHOD_FIXED = "fixed"
@@ -107,3 +109,14 @@ DEVICE_CLASS_CONFIG = {
 DEFAULT_MIN_SENSORS = 1
 DEFAULT_FILTER_METHOD = FILTER_METHOD_IQR
 DEFAULT_FILTER_THRESHOLD = 5.0
+DEFAULT_DATA_INTERVAL = 5
+DEFAULT_DATA_RETENTION = 7
+
+# Data collection interval options (in minutes)
+DATA_INTERVAL_OPTIONS = {
+    5: "5 Minuten",
+    10: "10 Minuten",
+    15: "15 Minuten",
+    30: "30 Minuten",
+    60: "1 Stunde",
+}

@@ -1,8 +1,11 @@
 """SensorOptimiser sensor entity."""
 from __future__ import annotations
 
+import json
 import logging
 import statistics
+from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -13,7 +16,7 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 
 from .const import (
     DOMAIN,
@@ -22,6 +25,8 @@ from .const import (
     CONF_FILTER_METHOD,
     CONF_FILTER_THRESHOLD,
     CONF_MIN_SENSORS,
+    CONF_DATA_INTERVAL,
+    CONF_DATA_RETENTION,
     FILTER_METHOD_IQR,
     FILTER_METHOD_FIXED,
     FILTER_METHOD_NONE,
@@ -29,6 +34,8 @@ from .const import (
     DEFAULT_MIN_SENSORS,
     DEFAULT_FILTER_METHOD,
     DEFAULT_FILTER_THRESHOLD,
+    DEFAULT_DATA_INTERVAL,
+    DEFAULT_DATA_RETENTION,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -72,6 +79,8 @@ class SensorOptimiserSensor(SensorEntity):
         self._attr_unique_id = entry.entry_id
         self._update_from_data(data)
         self._unsub = None
+        self._unsub_time_interval = None
+        self._history_data: list[dict] = []  # List of {timestamp, avg, raw_values}
 
     def _update_from_data(self, data: dict) -> None:
         """Apply configuration data to entity attributes."""
@@ -81,6 +90,8 @@ class SensorOptimiserSensor(SensorEntity):
         self._filter_method: str = data.get(CONF_FILTER_METHOD, DEFAULT_FILTER_METHOD)
         self._filter_threshold: float = float(data.get(CONF_FILTER_THRESHOLD, DEFAULT_FILTER_THRESHOLD))
         self._min_sensors: int = int(data.get(CONF_MIN_SENSORS, DEFAULT_MIN_SENSORS))
+        self._data_interval_minutes: int = int(data.get(CONF_DATA_INTERVAL, DEFAULT_DATA_INTERVAL))
+        self._data_retention_days: int = int(data.get(CONF_DATA_RETENTION, DEFAULT_DATA_RETENTION))
 
         cfg = DEVICE_CLASS_CONFIG.get(self._device_class_key, DEVICE_CLASS_CONFIG["generic"])
         self._attr_name = self._name
@@ -95,29 +106,49 @@ class SensorOptimiserSensor(SensorEntity):
     # ------------------------------------------------------------------ #
 
     async def async_added_to_hass(self) -> None:
-        """Subscribe to state changes of tracked sensors."""
+        """Subscribe to state changes of tracked sensors + start data collection."""
         self._unsub = async_track_state_change_event(
             self.hass,
             self._sensor_ids,
             self._handle_state_change,
         )
+        # Start time-based data collection
+        self._unsub_time_interval = async_track_time_interval(
+            self.hass,
+            self._collect_data_point,
+            timedelta(minutes=self._data_interval_minutes),
+        )
         self._recalculate()
+        # Load existing history from disk
+        await self._load_history_from_disk()
 
     async def async_will_remove_from_hass(self) -> None:
         if self._unsub:
             self._unsub()
+        if self._unsub_time_interval:
+            self._unsub_time_interval()
 
     async def async_update_options(self, entry: ConfigEntry) -> None:
         """Called when options are updated via the options flow."""
         if self._unsub:
             self._unsub()
+        if self._unsub_time_interval:
+            self._unsub_time_interval()
+
         data = {**entry.data, **entry.options}
         self._update_from_data(data)
+
         self._unsub = async_track_state_change_event(
             self.hass,
             self._sensor_ids,
             self._handle_state_change,
         )
+        self._unsub_time_interval = async_track_time_interval(
+            self.hass,
+            self._collect_data_point,
+            timedelta(minutes=self._data_interval_minutes),
+        )
+
         self._recalculate()
         self.async_write_ha_state()
 
@@ -238,6 +269,116 @@ class SensorOptimiserSensor(SensorEntity):
             attrs["filter_threshold"] = self._filter_threshold
 
         return attrs
+
+    # ------------------------------------------------------------------ #
+    # Data collection and storage
+    # ------------------------------------------------------------------ #
+
+    @callback
+    def _collect_data_point(self, now=None) -> None:
+        """Collect current average and raw values, save to history."""
+        if not self._sensor_ids:
+            return
+
+        # Collect raw values
+        raw_values: dict[str, float] = {}
+        for entity_id in self._sensor_ids:
+            state = self.hass.states.get(entity_id)
+            if state and state.state not in ("unavailable", "unknown", ""):
+                try:
+                    raw_values[entity_id] = float(state.state)
+                except (ValueError, TypeError):
+                    continue
+
+        # Get current average
+        avg = self._attr_native_value
+
+        # Add to in-memory history
+        data_point = {
+            "timestamp": datetime.now(datetime.now().astimezone().tzinfo).isoformat(),
+            "avg": avg,
+            "raw_values": raw_values,
+        }
+        self._history_data.append(data_point)
+
+        # Keep only last 60 minutes in memory (based on interval)
+        max_points = max(12, int(60 / self._data_interval_minutes))
+        if len(self._history_data) > max_points:
+            self._history_data = self._history_data[-max_points:]
+
+        # Save to disk
+        self.hass.async_create_task(self._save_to_disk())
+
+        # Update attributes with history
+        self._attr_extra_state_attributes["history_data"] = self._build_history_data()
+        self.async_write_ha_state()
+
+    async def _load_history_from_disk(self) -> None:
+        """Load existing data from disk."""
+        data_file = self._get_data_file_path()
+        if not data_file.exists():
+            _LOGGER.debug("[%s] No history data file found", self._name)
+            return
+
+        try:
+            with open(data_file, "r") as f:
+                data = json.load(f)
+                self._history_data = data.get("data_points", [])
+                _LOGGER.debug("[%s] Loaded %d data points from disk", self._name, len(self._history_data))
+        except (json.JSONDecodeError, OSError) as e:
+            _LOGGER.warning("[%s] Failed to load history: %s", self._name, e)
+
+    async def _save_to_disk(self) -> None:
+        """Save history to disk (JSON)."""
+        data_file = self._get_data_file_path()
+        data_file.parent.mkdir(parents=True, exist_ok=True)
+
+        try:
+            # Cleanup old entries before saving
+            await self._cleanup_old_data()
+
+            data = {
+                "entity_id": self.entity_id,
+                "data_points": self._history_data,
+            }
+            with open(data_file, "w") as f:
+                json.dump(data, f, indent=2)
+        except OSError as e:
+            _LOGGER.error("[%s] Failed to save history: %s", self._name, e)
+
+    async def _cleanup_old_data(self) -> None:
+        """Remove data points older than retention period."""
+        if not self._history_data:
+            return
+
+        cutoff_date = datetime.now(datetime.now().astimezone().tzinfo) - timedelta(
+            days=self._data_retention_days
+        )
+
+        original_len = len(self._history_data)
+        self._history_data = [
+            point for point in self._history_data
+            if datetime.fromisoformat(point["timestamp"]) > cutoff_date
+        ]
+
+        if len(self._history_data) < original_len:
+            _LOGGER.debug(
+                "[%s] Cleaned up %d old data points",
+                self._name,
+                original_len - len(self._history_data),
+            )
+
+    def _build_history_data(self) -> list[dict]:
+        """Build history data for the frontend card."""
+        return self._history_data[-144:]  # Last 144 points (12 hours @ 5min interval)
+
+    def _get_data_file_path(self) -> Path:
+        """Get the path for the data file."""
+        config_dir = self.hass.config.path()
+        data_dir = Path(config_dir) / "sensor_optimiser_data"
+        # Use entity_id as filename
+        entity_name = self.entity_id.replace(".", "_") if self.entity_id else "unknown"
+        return data_dir / f"{entity_name}.json"
 
     # ------------------------------------------------------------------ #
     # Device info (groups all sensor_optimiser entities under one device)

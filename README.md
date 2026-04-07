@@ -14,6 +14,8 @@
 - ✅ **Alle numerischen Sensortypen** – Temperatur, Luftfeuchtigkeit, Luftdruck, CO₂, Lux, Energie, …
 - ✅ **IQR-Ausreißerfilter** – erkennt automatisch fehlerhafte Werte ohne festen Schwellenwert
 - ✅ **Fester Schwellenwert** – z. B. alle Werte < 5 °C ignorieren
+- ✅ **Datenerfassung & Visualisierung** – Historische Werte mit ApexCharts-Grafik
+- ✅ **Custom Lovelace Card** – Neon-grüne Mittelwertlinie + farbige Sensor-Linien
 - ✅ **Diagnose-Attribute** – zeigt an, welche Sensoren genutzt/ausgeschlossen wurden
 - ✅ **HACS-kompatibel**
 - ✅ **Mehrere Instanzen** – beliebig viele virtuelle Sensoren anlegbar
@@ -47,6 +49,35 @@
 | **IQR automatisch** | Berechnet Quartile und filtert statistische Ausreißer heraus – funktioniert ohne Schwellenwert |
 | **Fester Schwellenwert** | Ignoriert alle Werte unterhalb eines definierten Grenzwerts |
 | **Kein Filter** | Einfacher Mittelwert aller verfügbaren Sensoren |
+
+## Datenerfassung & Visualisierung
+
+SensorOptimiser speichert automatisch die Messwerte in konfigurierbaren Intervallen (Standard: 5 Minuten) und stellt sie historisch dar.
+
+### Custom Lovelace Card
+
+Füge folgendes YAML im Dashboard ein:
+
+```yaml
+type: custom:sensor-optimiser-chart
+entity: sensor.dein_sensor_name
+```
+
+**Features der Card:**
+- 📊 **Neon-grüne Linie** – Mittelwert durchgehend
+- 🎨 **Farbige gepunktete Linien** – Einzelsensoren mit Legende
+- ⏱️ **Zeitbereich wählbar** – 15min, 1h, 6h, 1d, 7d, 30d
+- 💾 **Automatische Speicherung** – Daten auf Disk (`/config/sensor_optimiser_data/`)
+
+### Konfiguration
+
+Im Setup-Dialog:
+| Option | Standard | Bereich | Beschreibung |
+|--------|----------|---------|-------------|
+| **Erfassungsintervall** | 5 Min | 5, 10, 15, 30, 60 | Wie oft Werte gespeichert werden |
+| **Daten aufbewahren für** | 7 Tage | 1–365 | Alte Daten automatisch löschen |
+
+---
 
 ## Diagnose-Attribute
 

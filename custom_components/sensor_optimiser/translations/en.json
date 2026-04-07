@@ -25,6 +25,14 @@
           "filter_threshold_unit": "Threshold unit",
           "min_sensors": "Minimum number of valid sensors"
         }
+      },
+      "data": {
+        "title": "SensorOptimiser – Data Collection",
+        "description": "Set the collection interval and data retention period.",
+        "data": {
+          "data_interval": "Collection interval",
+          "data_retention_days": "Keep data for (days)"
+        }
       }
     },
     "error": {
@@ -59,6 +67,14 @@
           "filter_method": "Filter method",
           "filter_threshold": "Threshold (fixed filter only)",
           "min_sensors": "Minimum number of valid sensors"
+        }
+      },
+      "data": {
+        "title": "SensorOptimiser – Data Collection",
+        "description": "Set the collection interval and data retention period.",
+        "data": {
+          "data_interval": "Collection interval",
+          "data_retention_days": "Keep data for (days)"
         }
       }
     }

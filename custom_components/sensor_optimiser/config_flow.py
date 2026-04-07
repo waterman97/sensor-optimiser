@@ -15,14 +15,19 @@ from .const import (
     CONF_FILTER_METHOD,
     CONF_FILTER_THRESHOLD,
     CONF_MIN_SENSORS,
+    CONF_DATA_INTERVAL,
+    CONF_DATA_RETENTION,
     FILTER_METHOD_OPTIONS,
     FILTER_METHOD_IQR,
     FILTER_METHOD_FIXED,
     FILTER_METHOD_NONE,
     DEVICE_CLASS_CONFIG,
+    DATA_INTERVAL_OPTIONS,
     DEFAULT_MIN_SENSORS,
     DEFAULT_FILTER_METHOD,
     DEFAULT_FILTER_THRESHOLD,
+    DEFAULT_DATA_INTERVAL,
+    DEFAULT_DATA_RETENTION,
 )
 
 
@@ -130,8 +135,7 @@ class SensorOptimiserConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             if not errors:
                 self._data.update(user_input)
-                name = self._data["name"]
-                return self.async_create_entry(title=name, data=self._data)
+                return await self.async_step_data()
 
         return self.async_show_form(
             step_id="filter",
@@ -146,6 +150,28 @@ class SensorOptimiserConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             description_placeholders={
                 "sensor_count": str(n_sensors),
             },
+        )
+
+    async def async_step_data(self, user_input=None):
+        """Step 4: Data collection and storage settings."""
+        errors = {}
+
+        if user_input is not None:
+            self._data.update(user_input)
+            name = self._data["name"]
+            return self.async_create_entry(title=name, data=self._data)
+
+        interval_options = {str(k): v for k, v in DATA_INTERVAL_OPTIONS.items()}
+
+        return self.async_show_form(
+            step_id="data",
+            data_schema=vol.Schema({
+                vol.Required(CONF_DATA_INTERVAL, default=str(DEFAULT_DATA_INTERVAL)): vol.In(interval_options),
+                vol.Required(CONF_DATA_RETENTION, default=DEFAULT_DATA_RETENTION): vol.All(
+                    vol.Coerce(int), vol.Range(min=1, max=365)
+                ),
+            }),
+            errors=errors,
         )
 
     @staticmethod
@@ -232,7 +258,7 @@ class SensorOptimiserOptionsFlow(config_entries.OptionsFlow):
 
             if not errors:
                 self._data.update(user_input)
-                return self.async_create_entry(title="", data=self._data)
+                return await self.async_step_data()
 
         return self.async_show_form(
             step_id="filter",
@@ -252,4 +278,25 @@ class SensorOptimiserOptionsFlow(config_entries.OptionsFlow):
             }),
             errors=errors,
             description_placeholders={"sensor_count": str(n_sensors)},
+        )
+
+    async def async_step_data(self, user_input=None):
+        """Options Step 4: Data collection and storage settings."""
+        errors = {}
+
+        if user_input is not None:
+            self._data.update(user_input)
+            return self.async_create_entry(title="", data=self._data)
+
+        interval_options = {str(k): v for k, v in DATA_INTERVAL_OPTIONS.items()}
+
+        return self.async_show_form(
+            step_id="data",
+            data_schema=vol.Schema({
+                vol.Required(CONF_DATA_INTERVAL, default=str(self._data.get(CONF_DATA_INTERVAL, DEFAULT_DATA_INTERVAL))): vol.In(interval_options),
+                vol.Required(CONF_DATA_RETENTION, default=self._data.get(CONF_DATA_RETENTION, DEFAULT_DATA_RETENTION)): vol.All(
+                    vol.Coerce(int), vol.Range(min=1, max=365)
+                ),
+            }),
+            errors=errors,
         )
